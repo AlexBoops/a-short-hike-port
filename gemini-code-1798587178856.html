@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+  <title>Google Docs</title>
+  <link rel="icon" type="image/x-icon" href="https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico">
+  <link rel="shortcut icon" href="https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://rawcdn.githack.com" crossorigin>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14171a;
+      color: #fff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #unity-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #14171a;
+      outline: none;
+    }
+
+    #unity-loading-bar {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #14171a;
+      z-index: 100;
+    }
+
+    #unity-title {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    #unity-progress-bar-empty {
+      width: 280px;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    #unity-progress-bar-full {
+      width: 0%;
+      height: 100%;
+      background: #f4b942;
+      transition: width 0.12s ease;
+    }
+
+    #unity-status {
+      font-size: 12px;
+      color: #a1a1aa;
+    }
+
+    #unity-credit {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+
+    #unity-credit a {
+      color: #f4b942;
+      text-decoration: none;
+    }
+
+    #unity-credit a:hover {
+      text-decoration: underline;
+    }
+
+    #unity-warning {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 200;
+      display: none;
+      max-width: 90%;
+      color: #fff;
+      font-size: 13px;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    #hud-bar {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      z-index: 2147483647;
+      display: flex;
+      gap: 8px;
+      opacity: 0.45;
+      transition: opacity 0.2s ease;
+    }
+
+    #hud-bar:hover {
+      opacity: 1;
+    }
+
+    .hud-btn {
+      background: rgba(18, 18, 22, 0.92);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font: 700 11px system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .hud-btn:hover {
+      background: #fff;
+      color: #111;
+    }
+  </style>
+
+  <script>
+    // Filter non-fatal WebGL/Unity console noise
+    (function () {
+      const NOISE = [
+        "Content-Encoding: gzip",
+        "Could not connect to database",
+        "getInternalformatParameter",
+        "AudioContext was not allowed to start"
+      ];
+      for (const m of ["warn", "error"]) {
+        const orig = console[m].bind(console);
+        console[m] = function (...args) {
+          const line = args.map((a) => (a && a.message ? a.message : String(a))).join(" ");
+          if (NOISE.some((p) => line.indexOf(p) !== -1)) return;
+          return orig(...args);
+        };
+      }
+      window.addEventListener("unhandledrejection", (e) => {
+        const msg = e && e.reason ? (e.reason.message || String(e.reason)) : "";
+        if (NOISE.some((p) => msg.indexOf(p) !== -1)) e.preventDefault();
+      }, true);
+    })();
+
+    // Persistent Google Docs browser cloak
+    (function () {
+      const DOCS_TITLE = "Google Docs";
+      const DOCS_ICON = "https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico";
+
+      function ensureCloak(doc) {
+        const d = doc || document;
+        try {
+          if (d.title !== DOCS_TITLE) d.title = DOCS_TITLE;
+          let link = d.querySelector('link[rel="icon"]');
+          if (!link) {
+            link = d.createElement("link");
+            link.rel = "icon";
+            link.href = DOCS_ICON;
+            (d.head || d.documentElement).appendChild(link);
+          } else if (link.href !== DOCS_ICON) {
+            link.href = DOCS_ICON;
+          }
+        } catch (e) {}
+      }
+
+      ensureCloak(document);
+      window.addEventListener("DOMContentLoaded", () => ensureCloak(document));
+      window.addEventListener("load", () => ensureCloak(document));
+      setInterval(() => ensureCloak(document), 500);
+    })();
+  </script>
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="unity-loading-bar">
+      <div id="unity-title">A Short Hike</div>
+      <div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div>
+      <div id="unity-status">Downloading game data…</div>
+      <div id="unity-credit">Ported by Larpman · <a href="https://wasm.rip" target="_blank" rel="noopener">wasm.rip</a></div>
+    </div>
+    <div id="unity-warning"></div>
+  </div>
+
+  <div id="hud-bar">
+    <button class="hud-btn" id="btn-ab" type="button" onclick="openCloaked()">about:blank</button>
+    <button class="hud-btn" id="btn-fs" type="button" onclick="toggleFullscreen()">Fullscreen</button>
+  </div>
+
+  <script>
+    function openCloaked() {
+      const btn = document.getElementById("btn-ab");
+      const win = window.open("about:blank", "_blank");
+      if (!win || win.closed) {
+        if (btn) {
+          btn.textContent = "Allow Popups!";
+          setTimeout(() => { btn.textContent = "about:blank"; }, 3000);
+        }
+        return;
+      }
+      try {
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('#btn-ab, script[data-ash-dyn="1"], script[src^="blob:"]').forEach((el) => el.remove());
+        win.document.open();
+        win.document.write("<!doctype html>\n" + clone.outerHTML);
+        win.document.close();
+        win.document.title = "Google Docs";
+      } catch (e) {}
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    (function () {
+      if (window.__aShortHikeBooted) return;
+      window.__aShortHikeBooted = true;
+
+      const MAX_DPR = 1.25;
+      const USER = "AlexBoops";
+      const REPO = "a-short-hike-port";
+      const REF = "34fca53";
+      const BACKUP_REF = "main";
+
+      const MIRRORS = [
+        `https://cdn.jsdelivr.net/gh/${USER}/${REPO}@${REF}/`,
+        `https://fastly.jsdelivr.net/gh/${USER}/${REPO}@${REF}/`,
+        `https://raw.githubusercontent.com/${USER}/${REPO}/${REF}/`,
+        `https://cdn.jsdelivr.net/gh/${USER}/${REPO}@${BACKUP_REF}/`,
+        `https://rawcdn.githack.com/${USER}/${REPO}/${BACKUP_REF}/`
+      ];
+      let ACTIVE_BASE = MIRRORS[0];
+
+      const SPLIT = {
+        "Build/AShortHike-Web.data.unityweb": {
+          parts: 2,
+          size: 28236590,
+          hash: "61b2ba1844114064",
+          gzip: true
+        }
+      };
+
+      const realFetch = window.fetch.bind(window);
+      const blobBuffers = new Map();
+
+      function normalizeRel(url) {
+        let s = String(url || "").split("?")[0];
+        for (const m of MIRRORS) {
+          if (s.startsWith(m)) return s.slice(m.length);
+        }
+        return s.replace(/^file:\/\/\/[^?#]*/i, "").replace(/^(?:\.\/|\/)+/, "");
+      }
+
+      async function fetchMirror(relPath, init) {
+        const clean = normalizeRel(relPath);
+        let lastErr;
+        for (const base of MIRRORS) {
+          try {
+            const res = await realFetch(base + clean, init);
+            if (res.ok) {
+              ACTIVE_BASE = base;
+              return res;
+            }
+            lastErr = new Error(`HTTP ${res.status} for ${clean} (${base})`);
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        throw lastErr || new Error(`All mirrors failed for ${clean}`);
+      }
+
+      async function fetchSplitData(relKey, opts) {
+        const f = SPLIT[relKey];
+        const virtualUrl = ACTIVE_BASE + relKey;
+        const etag = '"' + f.hash + '"';
+        const named = (r) => {
+          try { Object.defineProperty(r, "url", { value: virtualUrl }); } catch (e) {}
+          return r;
+        };
+
+        if (opts && opts.headers && new Headers(opts.headers).get("If-None-Match") === etag) {
+          return named(new Response(null, { status: 304 }));
+        }
+
+        const parts = await Promise.all(
+          Array.from({ length: f.parts }, (_, i) => fetchMirror(`${relKey}.part${i + 1}?v=${f.hash}`))
+        );
+
+        let i = 0;
+        let reader = parts[0].body.getReader();
+        let body = new ReadableStream({
+          async pull(c) {
+            for (;;) {
+              const x = await reader.read();
+              if (!x.done) return c.enqueue(x.value);
+              if (++i === parts.length) return c.close();
+              reader = parts[i].body.getReader();
+            }
+          }
+        });
+
+        const headers = {
+          "Content-Length": f.size,
+          "ETag": etag,
+          "Content-Type": "application/octet-stream"
+        };
+        if (f.gzip && window.DecompressionStream) {
+          body = body.pipeThrough(new DecompressionStream("gzip"));
+          headers["Content-Encoding"] = "gzip";
+        }
+        return named(new Response(body, { headers }));
+      }
+
+      window.fetch = async function (req, opts) {
+        const raw = typeof req === "string" ? req : (req && req.url ? req.url : "");
+        if (/^(blob:|data:)/i.test(raw)) {
+          const cached = blobBuffers.get(raw);
+          if (cached) return new Response(cached.slice(0), { status: 200 });
+          return realFetch(req, opts);
+        }
+        const rel = normalizeRel(raw);
+        if (SPLIT[rel]) return fetchSplitData(rel, opts);
+        if (!/^(https?:)/i.test(raw) || /^file:\/\//i.test(raw)) return fetchMirror(rel, opts);
+        return realFetch(req, opts);
+      };
+
+      const origOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url, async = true, user, password) {
+        let u = String(url || "");
+        if (!/^(https?:|blob:|data:)/i.test(u) || /^file:\/\//i.test(u)) {
+          u = ACTIVE_BASE + normalizeRel(u);
+        }
+        return origOpen.call(this, method, u, async, user, password);
+      };
+
+      // Guarded Web Audio Auto-Unlock
+      const audioCtxs = [];
+      const OrigAC = window.AudioContext || window.webkitAudioContext;
+      if (OrigAC && !OrigAC.__ashPatched) {
+        const PatchedAC = function (opts) {
+          const ctx = new OrigAC(opts);
+          audioCtxs.push(ctx);
+          return ctx;
+        };
+        PatchedAC.prototype = OrigAC.prototype;
+        PatchedAC.__ashPatched = true;
+        window.AudioContext = PatchedAC;
+        if (window.webkitAudioContext) window.webkitAudioContext = PatchedAC;
+        const wake = () => audioCtxs.forEach((c) => { if (c && c.state === "suspended") c.resume().catch(() => {}); });
+        ["pointerdown", "mousedown", "click", "keydown", "touchstart"].forEach((evt) => {
+          window.addEventListener(evt, wake, { capture: true, passive: true });
+        });
+      }
+
+      const canvas = document.querySelector("#unity-canvas");
+      const loadingBar = document.querySelector("#unity-loading-bar");
+      const progressBarFull = document.querySelector("#unity-progress-bar-full");
+      const statusEl = document.querySelector("#unity-status");
+      const warningBanner = document.querySelector("#unity-warning");
+
+      function unityShowBanner(msg, type) {
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+        }
+        const div = document.createElement("div");
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type === "error") {
+          div.style.cssText = "background:#dc2626;padding:8px 12px;";
+        } else {
+          div.style.cssText = type === "warning"
+            ? "background:#ca8a04;color:#111;padding:8px 12px;"
+            : "background:#27272a;padding:8px 12px;";
+          setTimeout(() => {
+            if (div.parentNode === warningBanner) warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      async function loadScriptFromMirror(relPath) {
+        const res = await fetchMirror(relPath);
+        const code = await res.text();
+        const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+        await new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.dataset.ashDyn = "1";
+          s.src = blobUrl;
+          s.onload = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+          s.onerror = () => { URL.revokeObjectURL(blobUrl); reject(new Error(`Failed to load ${relPath}`)); };
+          document.head.appendChild(s);
+        });
+      }
+
+      window.addEventListener("load", async () => {
+        try {
+          if (statusEl) statusEl.textContent = "Loading Unity loader…";
+          await loadScriptFromMirror("Build/AShortHike-Web.loader.js");
+
+          const config = {
+            arguments: [],
+            dataUrl: `${ACTIVE_BASE}Build/AShortHike-Web.data.unityweb`,
+            frameworkUrl: `${ACTIVE_BASE}Build/AShortHike-Web.framework.js.unityweb`,
+            codeUrl: `${ACTIVE_BASE}Build/AShortHike-Web.wasm.unityweb`,
+            streamingAssetsUrl: `${ACTIVE_BASE}StreamingAssets`,
+            companyName: "adamgryu",
+            productName: "A Short Hike",
+            productVersion: "1.10.2",
+            showBanner: unityShowBanner,
+            devicePixelRatio: Math.min(window.devicePixelRatio || 1, MAX_DPR),
+            autoSyncPersistentDataPath: true
+          };
+
+          const unityInstance = await createUnityInstance(canvas, config, (progress) => {
+            if (progressBarFull) progressBarFull.style.width = `${Math.round(100 * progress)}%`;
+            if (statusEl) statusEl.textContent = progress >= 0.99 ? "Starting…" : `Loading ${Math.round(100 * progress)}%`;
+          });
+
+          loadingBar.style.display = "none";
+          window.unityInstance = unityInstance;
+
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") {
+              try { unityInstance.SendMessage("HikeWeb", "OnPageHidden"); } catch (e) {}
+            }
+          });
+          if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) {
+            navigator.storage.persist();
+          }
+          window.focus();
+        } catch (err) {
+          if (statusEl) statusEl.textContent = "Load failed — check console";
+          console.error("[A Short Hike]", err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
